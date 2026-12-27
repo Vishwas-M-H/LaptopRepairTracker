@@ -47,16 +47,49 @@ def done(message):
     st.rerun()
 
 
-st.title("Laptop Repair Service Tracker")
+st.markdown("""<style>
+[data-testid="stSidebar"]{background:#172554}
+[data-testid="stSidebar"] *{color:#e0e7ff}
+.stApp{background:#f8fafc}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 18px;margin-bottom:14px;color:#172554}
+.card small{color:#64748b;text-transform:uppercase;font-weight:600}
+.card b{display:block;font-size:28px}
+.banner{border-left:5px solid #6366f1}
+</style>""", unsafe_allow_html=True)
+
+
+def card(label, value, color="#e2e8f0", cls=""):
+    st.markdown(f'<div class="card {cls}" style="border-top:4px solid {color}"><small>{label}</small><b>{value}</b></div>', unsafe_allow_html=True)
+
+
+def table(rows):
+    if rows:
+        st.dataframe([{"Job ID": r["id"], "Customer": r["customer_name"], "Device": r["device"], "Fault": r["fault"],
+                       "Cost (Rs.)": f"{r['estimated_cost']:,.0f}", "Status": r["status"],
+                       "Paid": "Yes" if r["paid"] else "No"} for r in rows], hide_index=True, width="stretch")
+    else:
+        st.info("No matching records")
+
+
+st.sidebar.markdown("## 💻 RepairDesk\nLaptop Repair Service Tracker")
 page = st.sidebar.radio("Menu", ["Dashboard", "Add Job", "Records", "Edit / Delete"])
+try:
+    requests.get(API + "/summary", timeout=5).raise_for_status()
+    st.sidebar.markdown("🟢 **API Connected**")
+except requests.RequestException:
+    st.sidebar.error("API offline")
+card(f"RepairDesk / {page}", page, cls="banner")
 if "flash" in st.session_state:
     st.success(st.session_state.pop("flash"))
 
 if page == "Dashboard":
-    s = call("GET", "/summary")
-    for col, (name, n) in zip(st.columns(4), s.items()):
-        col.metric(name.title(), n)
-    st.bar_chart({"Status": STATUSES, "Jobs": [s[k] for k in STATUSES]}, x="Status", y="Jobs", sort=False)
+    summary, rows = call("GET", "/summary"), call("GET", "/jobs")
+    colors = ["#172554", "#3b82f6", "#f59e0b", "#10b981"]
+    for col, color, (name, n) in zip(st.columns(4), colors, summary.items()):
+        with col:
+            card(name.title() + (" jobs" if name == "total" else ""), n, color)
+    st.subheader("Recent Repair Jobs")
+    table(rows[::-1][:5])
 elif page == "Add Job":
     data = job_form("add", {})
     if data and call("POST", "/jobs", json=data):
@@ -67,11 +100,7 @@ elif page == "Records":
     status = b.selectbox("Status filter", ["All"] + STATUSES)
     if status != "All":
         params["status"] = status
-    rows = call("GET", "/jobs", params=params)
-    if rows:
-        st.dataframe([{**r, "paid": "Yes" if r["paid"] else "No"} for r in rows], hide_index=True)
-    else:
-        st.info("No matching records")
+    table(call("GET", "/jobs", params=params))
 else:
     jobs = {f"#{j['id']} - {j['customer_name']} - {j['device']}": j for j in call("GET", "/jobs")}
     if not jobs:
