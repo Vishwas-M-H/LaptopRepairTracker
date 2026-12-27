@@ -11,3 +11,7 @@ AI tool: Claude (chat with code execution).
 | Empty fields showed "String should have at least 2 characters" | Frontend now shows "This field is required" |
 | Payment rule message started with "Value error," | Prefix removed |
 | Dashboard chart listed statuses alphabetically | Sorting disabled; workflow order kept |
+
+## Follow-up prompt
+"Make the website look better, like the sample report; use more flowcharts and diagrams and fewer screenshots."
+Result: themed sidebar, summary cards and readable table (the bar chart was replaced by the cards).
