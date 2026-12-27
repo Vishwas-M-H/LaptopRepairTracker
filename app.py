@@ -21,7 +21,10 @@ def call(method, path, **kw):
     if isinstance(detail, list):
         for e in detail:
             field = str(e["loc"][-1]).replace("_", " ").title()
-            st.error(f"{'Job' if field == 'Body' else field}: {e['msg']}")
+            value, msg = e.get("input"), e["msg"].removeprefix("Value error, ")
+            if value is None or (isinstance(value, str) and not value.strip()):
+                msg = "This field is required"
+            st.error(msg if field == "Body" else f"{field}: {msg}")
     else:
         st.error(detail)
 
@@ -53,7 +56,7 @@ if page == "Dashboard":
     s = call("GET", "/summary")
     for col, (name, n) in zip(st.columns(4), s.items()):
         col.metric(name.title(), n)
-    st.bar_chart({k: s[k] for k in STATUSES})
+    st.bar_chart({"Status": STATUSES, "Jobs": [s[k] for k in STATUSES]}, x="Status", y="Jobs", sort=False)
 elif page == "Add Job":
     data = job_form("add", {})
     if data and call("POST", "/jobs", json=data):
