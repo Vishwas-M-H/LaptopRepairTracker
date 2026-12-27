@@ -1,6 +1,8 @@
 """Streamlit frontend. Talks to the database only through the REST API."""
 import os
 
+import altair as alt
+import pandas as pd
 import requests
 import streamlit as st
 
@@ -31,12 +33,13 @@ def call(method, path, **kw):
 
 def job_form(key, job):
     with st.form(key, clear_on_submit=key == "add"):
+        left, right = st.columns(2)
         data = {
-            "customer_name": st.text_input("Customer Name *", job.get("customer_name", "")),
-            "device": st.text_input("Device *", job.get("device", "")),
+            "customer_name": left.text_input("Customer Name *", job.get("customer_name", "")),
+            "device": right.text_input("Device *", job.get("device", "")),
             "fault": st.text_area("Fault *", job.get("fault", "")),
-            "estimated_cost": st.number_input("Estimated Cost (Rs.) *", value=job.get("estimated_cost"), step=100.0),
-            "status": st.selectbox("Status", STATUSES, STATUSES.index(job.get("status", "Received"))),
+            "estimated_cost": left.number_input("Estimated Cost (Rs.) *", value=job.get("estimated_cost"), step=100.0),
+            "status": right.selectbox("Status", STATUSES, STATUSES.index(job.get("status", "Received"))),
             "paid": st.checkbox("Payment received", bool(job.get("paid"))),
         }
         return data if st.form_submit_button("Save") else None
@@ -54,7 +57,8 @@ st.markdown("""<style>
 .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px 18px;margin-bottom:14px;color:#172554}
 .card small{color:#64748b;text-transform:uppercase;font-weight:600}
 .card b{display:block;font-size:28px}
-.banner{border-left:5px solid #6366f1}
+.banner{background:linear-gradient(90deg,#1e3a8a,#6366f1);color:#fff}
+.banner small{color:#c7d2fe}
 </style>""", unsafe_allow_html=True)
 
 
@@ -65,7 +69,7 @@ def card(label, value, color="#e2e8f0", cls=""):
 def table(rows):
     if rows:
         st.dataframe([{"Job ID": r["id"], "Customer": r["customer_name"], "Device": r["device"], "Fault": r["fault"],
-                       "Cost (Rs.)": f"{r['estimated_cost']:,.0f}", "Status": r["status"],
+                       "Cost (Rs.)": f"{r['estimated_cost']:,.0f}", "Status": {"Received": "🔵 ", "Repairing": "🟠 ", "Delivered": "🟢 "}[r["status"]] + r["status"],
                        "Paid": "Yes" if r["paid"] else "No"} for r in rows], hide_index=True, width="stretch")
     else:
         st.info("No matching records")
@@ -78,7 +82,7 @@ try:
     st.sidebar.markdown("🟢 **API Connected**")
 except requests.RequestException:
     st.sidebar.error("API offline")
-card(f"RepairDesk / {page}", page, cls="banner")
+st.markdown(f'<div class="card banner"><small>RepairDesk / {page}</small><b>{page}</b>Track every repair from drop-off to delivery</div>', unsafe_allow_html=True)
 if "flash" in st.session_state:
     st.success(st.session_state.pop("flash"))
 
@@ -88,6 +92,21 @@ if page == "Dashboard":
     for col, color, (name, n) in zip(st.columns(4), colors, summary.items()):
         with col:
             card(name.title() + (" jobs" if name == "total" else ""), n, color)
+    paid = sum(r["estimated_cost"] for r in rows if r["paid"])
+    total = sum(r["estimated_cost"] for r in rows)
+    money = [("Total estimated value", total, "#6366f1"), ("Paid amount", paid, "#10b981"), ("Awaiting payment", total - paid, "#ef4444")]
+    for col, (name, value, color) in zip(st.columns(3), money):
+        with col:
+            card(name, f"Rs. {value:,.0f}", color)
+    if rows:
+        df = pd.DataFrame(rows)
+        left, right = st.columns(2)
+        left.markdown("**Jobs by status**")
+        left.altair_chart(alt.Chart(df).mark_arc(innerRadius=55).encode(theta="count()", color=alt.Color(
+            "status", scale=alt.Scale(domain=STATUSES, range=colors[1:]))).properties(height=220), width="stretch")
+        right.markdown("**Estimated cost by device (Rs.)**")
+        right.altair_chart(alt.Chart(df).mark_bar(color="#6366f1").encode(
+            x=alt.X("estimated_cost", title=None), y=alt.Y("device", title=None)).properties(height=220), width="stretch")
     st.subheader("Recent Repair Jobs")
     table(rows[::-1][:5])
 elif page == "Add Job":
@@ -100,7 +119,10 @@ elif page == "Records":
     status = b.selectbox("Status filter", ["All"] + STATUSES)
     if status != "All":
         params["status"] = status
-    table(call("GET", "/jobs", params=params))
+    rows = call("GET", "/jobs", params=params)
+    table(rows)
+    if rows:
+        st.download_button("⬇ Export CSV", pd.DataFrame(rows).to_csv(index=False), "repair_jobs.csv", "text/csv")
 else:
     jobs = {f"#{j['id']} - {j['customer_name']} - {j['device']}": j for j in call("GET", "/jobs")}
     if not jobs:

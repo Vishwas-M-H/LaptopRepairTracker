@@ -15,3 +15,7 @@ AI tool: Claude (chat with code execution).
 ## Follow-up prompt
 "Make the website look better, like the sample report; use more flowcharts and diagrams and fewer screenshots."
 Result: themed sidebar, summary cards and readable table (the bar chart was replaced by the cards).
+
+## Third prompt
+"Use fewer diagrams, keep both report screenshots the same width, and add more to the website."
+Result: money summary cards, status and cost charts, CSV export, two-column form.

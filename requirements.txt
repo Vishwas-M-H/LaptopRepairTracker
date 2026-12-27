@@ -4,3 +4,5 @@ uvicorn
 requests
 pytest
 httpx
+altair
+pandas
